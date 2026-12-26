@@ -2,25 +2,34 @@ import { Link } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { calculateActiveMonthlyCommitment } from '../../src/features/compras/calculations';
+import { calculateActiveMonthlyCommitment, calculateActiveRemainingDebt } from '../../src/features/compras/calculations';
 import { useComprasMSI } from '../../src/features/compras/hooks';
 import { formatMoney } from '../../src/lib/money';
+import { formatMonthLong, getLocalDateISO } from '../../src/lib/dates';
 import { colors, radius, spacing } from '../../src/constants/theme';
 
 export default function HomeScreen() {
   const { compras, isLoading } = useComprasMSI();
   const insets = useSafeAreaInsets();
-  const monthlyCommitment = calculateActiveMonthlyCommitment(compras);
+  const today = getLocalDateISO();
+  const monthlyCommitment = calculateActiveMonthlyCommitment(compras, today);
+  const remainingDebt = calculateActiveRemainingDebt(compras, today);
   const activeCount = compras.filter((compra) => compra.estado === 'active').length;
+  const currentMonth = formatMonthLong(today.slice(0, 7));
 
   return (
     <ScrollView style={styles.scrollView} contentContainerStyle={[styles.content, { paddingTop: insets.top + spacing.xl, paddingBottom: insets.bottom + 40 }]}>
-      <Text style={styles.kicker}>PANEL DE COMPROMISOS</Text>
+      <Text style={styles.kicker}>RESUMEN FINANCIERO</Text>
       {isLoading ? <Text style={styles.muted}>Cargando...</Text> : (
         <View style={styles.summaryCard}>
           <View>
-            <Text style={styles.label}>COMPROMISO ESTE MES</Text>
+            <Text style={styles.label}>{currentMonth.toUpperCase()}</Text>
             <Text style={styles.value}>{formatMoney(monthlyCommitment)}</Text>
+          </View>
+          <View style={styles.divider} />
+          <View>
+            <Text style={styles.label}>DEUDA TOTAL RESTANTE</Text>
+            <Text style={styles.value}>{formatMoney(remainingDebt)}</Text>
           </View>
           <View style={styles.divider} />
           <View>

@@ -9,7 +9,7 @@ import { AppProvider } from '../src/context/AppProvider';
 import { colors } from '../src/constants/theme';
 
 export const unstable_settings = {
-  anchor: 'index',
+  anchor: '(tabs)',
 };
 
 export default function RootLayout() {

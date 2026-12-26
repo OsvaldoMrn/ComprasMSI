@@ -1,25 +1,52 @@
 import { Link } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSQLiteContext } from 'expo-sqlite';
 
 import { calculateFinancialSummary, calculateMonthlyAmount, isCompraFinished } from '../../src/features/compras/calculations';
 import { useComprasMSI } from '../../src/features/compras/hooks';
 import type { CompraMSI } from '../../src/features/compras/types';
 import { colors, radius, spacing } from '../../src/constants/theme';
 import { formatMoney } from '../../src/lib/money';
+import { listCategoryNames, listFinancialAccountNames } from '../../src/database/repositories/comprasRepository';
 
 type StatusFilter = 'all' | 'active' | 'finished' | 'archived';
 type SortOption = 'recent' | 'monthly' | 'debt' | 'completion';
 
 export default function ComprasScreen() {
   const { compras, isLoading, error, restore } = useComprasMSI();
+  const database = useSQLiteContext();
   const insets = useSafeAreaInsets();
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [cardFilter, setCardFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('active');
   const [sortOption, setSortOption] = useState<SortOption>('recent');
+  const [categoryOptions, setCategoryOptions] = useState<string[]>([]);
+  const [cardOptions, setCardOptions] = useState<string[]>([]);
+  const [openFilter, setOpenFilter] = useState<'category' | 'card' | null>(null);
+
+  useEffect(() => {
+    let isCurrent = true;
+    void Promise.all([
+      listCategoryNames(database),
+      listFinancialAccountNames(database),
+    ]).then(([categories, cards]) => {
+      if (isCurrent) {
+        setCategoryOptions(categories);
+        setCardOptions(cards);
+      }
+    }).catch(() => {
+      if (isCurrent) {
+        setCategoryOptions([]);
+        setCardOptions([]);
+      }
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [database]);
 
   const visibleCompras = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase();
@@ -27,8 +54,8 @@ export default function ComprasScreen() {
     const normalizedCard = cardFilter.trim().toLocaleLowerCase();
     return compras.filter((compra) => {
       const matchesSearch = !normalizedSearch || [compra.nombreProducto, compra.comercioNombre, compra.categoriaNombre, compra.tarjetaNombre].filter(Boolean).some((value) => value!.toLocaleLowerCase().includes(normalizedSearch));
-      const matchesCategory = !normalizedCategory || compra.categoriaNombre?.toLocaleLowerCase().includes(normalizedCategory);
-      const matchesCard = !normalizedCard || compra.tarjetaNombre?.toLocaleLowerCase().includes(normalizedCard);
+      const matchesCategory = !normalizedCategory || compra.categoriaNombre?.toLocaleLowerCase() === normalizedCategory;
+      const matchesCard = !normalizedCard || compra.tarjetaNombre?.toLocaleLowerCase() === normalizedCard;
       const finished = compra.estado === 'active' && isCompraFinished(compra);
       const matchesStatus = statusFilter === 'all' || (statusFilter === 'archived' && compra.estado === 'archived') || (statusFilter === 'finished' && finished) || (statusFilter === 'active' && compra.estado === 'active' && !finished);
       return matchesSearch && matchesCategory && matchesCard && matchesStatus;
@@ -37,9 +64,16 @@ export default function ComprasScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + spacing.lg }]}>
-      <View style={styles.header}><View><Text style={styles.kicker}>TU REGISTRO</Text><Text style={styles.title}>Mis compras</Text></View><Link href="/compras/nueva" asChild><Pressable style={styles.addButton}><Text style={styles.addButtonText}>+ Nueva</Text></Pressable></Link></View>
+      <View style={styles.header}><View><Text style={styles.kicker}>REGISTRO</Text><Text style={styles.title}>Mis compras</Text></View></View>
       <TextInput style={styles.searchInput} value={search} onChangeText={setSearch} placeholder="Buscar una compra..." placeholderTextColor={colors.subtle} />
-      <View style={styles.filterRow}><TextInput style={styles.filterInput} value={categoryFilter} onChangeText={setCategoryFilter} placeholder="Categoría" placeholderTextColor={colors.subtle} /><TextInput style={styles.filterInput} value={cardFilter} onChangeText={setCardFilter} placeholder="Tarjeta" placeholderTextColor={colors.subtle} /></View>
+      <View style={styles.filterButtonRow}>
+        <Pressable style={[styles.filterButton, categoryFilter ? styles.filterButtonSelected : null]} onPress={() => setOpenFilter('category')}>
+          <Text style={[styles.filterButtonText, categoryFilter ? styles.filterButtonTextSelected : null]} numberOfLines={1}>{categoryFilter || 'Categoría'}</Text>
+        </Pressable>
+        <Pressable style={[styles.filterButton, cardFilter ? styles.filterButtonSelected : null]} onPress={() => setOpenFilter('card')}>
+          <Text style={[styles.filterButtonText, cardFilter ? styles.filterButtonTextSelected : null]} numberOfLines={1}>{cardFilter || 'Tarjeta'}</Text>
+        </Pressable>
+      </View>
       <Text style={styles.controlLabel}>MOSTRAR</Text>
       <View style={styles.chipRow}>{(['active', 'finished', 'archived', 'all'] as StatusFilter[]).map((option) => <Pressable key={option} style={[styles.chip, statusFilter === option && styles.chipSelected]} onPress={() => setStatusFilter(option)}><Text style={statusFilter === option ? styles.chipTextSelected : styles.chipText}>{statusLabel(option)}</Text></Pressable>)}</View>
       <Text style={styles.controlLabel}>ORDENAR POR</Text>
@@ -49,6 +83,31 @@ export default function ComprasScreen() {
       {!isLoading && compras.length === 0 ? <Text style={styles.empty}>Todavía no tienes compras registradas.</Text> : null}
       {!isLoading && compras.length > 0 && visibleCompras.length === 0 ? <Text style={styles.empty}>No hay compras que coincidan con estos filtros.</Text> : null}
       <FlatList data={visibleCompras} keyExtractor={(item) => item.id.toString()} contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]} renderItem={({ item }) => <View style={styles.card}><Link href={{ pathname: '/compras/[id]', params: { id: item.id.toString() } }} asChild><Pressable><Text style={styles.cardTitle}>{item.nombreProducto}</Text><Text style={styles.cardAmount}>{getPrimaryValue(item, sortOption)}</Text><Text style={styles.cardMeta}>{item.mesesAPagar} meses  ·  {item.fechaCompra}</Text><View style={styles.tagRow}>{item.tarjetaNombre ? <Text style={styles.tag}>{item.tarjetaNombre}</Text> : null}{item.categoriaNombre ? <Text style={styles.tag}>{item.categoriaNombre}</Text> : null}<Text style={[styles.tag, item.estado === 'archived' ? styles.tagArchived : isCompraFinished(item) ? styles.tagFinished : styles.tagActive]}>{item.estado === 'archived' ? 'Archivada' : isCompraFinished(item) ? 'Terminada' : 'Activa'}</Text></View></Pressable></Link>{item.estado === 'archived' ? <Pressable style={styles.restoreButton} onPress={() => void restore(item.id)}><Text style={styles.restoreText}>Restaurar</Text></Pressable> : null}</View>} />
+      <Modal visible={openFilter !== null} transparent animationType="fade" onRequestClose={() => setOpenFilter(null)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setOpenFilter(null)}>
+          <Pressable style={[styles.modalSheet, { paddingBottom: insets.bottom + spacing.lg }]} onPress={() => null}>
+            <Text style={styles.modalTitle}>{openFilter === 'category' ? 'Categoría' : 'Tarjeta'}</Text>
+            <View style={styles.modalOptions}>
+              {['', ...(openFilter === 'category' ? categoryOptions : cardOptions)].map((option) => {
+                const selected = openFilter === 'category' ? categoryFilter === option : cardFilter === option;
+                return (
+                  <Pressable
+                    key={option || 'all'}
+                    style={[styles.modalOption, selected ? styles.modalOptionSelected : null]}
+                    onPress={() => {
+                      if (openFilter === 'category') setCategoryFilter(option);
+                      if (openFilter === 'card') setCardFilter(option);
+                      setOpenFilter(null);
+                    }}
+                  >
+                    <Text style={[styles.modalOptionText, selected ? styles.modalOptionTextSelected : null]}>{option || 'Todas'}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -70,20 +129,29 @@ function formatMonth(month: string): string {
 
 const styles = StyleSheet.create({
   container: { backgroundColor: colors.canvas, flex: 1, padding: spacing.lg },
-  header: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: spacing.md },
+  header: { alignItems: 'center', flexDirection: 'row', marginBottom: spacing.md },
   kicker: { color: colors.muted, fontSize: 11, fontWeight: '800' },
   title: { color: colors.ink, fontSize: 30, fontWeight: '900', marginTop: 2 },
-  addButton: { backgroundColor: colors.accent, borderRadius: radius.sm, paddingHorizontal: 14, paddingVertical: 11 },
-  addButtonText: { color: colors.ink, fontWeight: '900' },
   searchInput: { backgroundColor: colors.surface, borderColor: colors.line, borderRadius: radius.sm, borderWidth: 1, color: colors.ink, fontSize: 15, minHeight: 48, paddingHorizontal: 14 },
-  filterRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
-  filterInput: { backgroundColor: colors.surface, borderColor: colors.line, borderRadius: radius.sm, borderWidth: 1, color: colors.ink, flex: 1, minHeight: 44, paddingHorizontal: 12 },
-  controlLabel: { color: colors.muted, fontSize: 11, fontWeight: '800', marginTop: spacing.xs },
+  filterButtonRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
+  filterButton: { alignItems: 'center', backgroundColor: colors.surface, borderColor: colors.line, borderRadius: radius.pill, borderWidth: 1, flex: 1, minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
+  filterButtonSelected: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+  filterButtonText: { color: colors.muted, fontSize: 13, fontWeight: '800' },
+  filterButtonTextSelected: { color: colors.primary },
+  controlLabel: { color: colors.muted, fontSize: 11, fontWeight: '800', marginBottom: 6, marginTop: spacing.md },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { backgroundColor: colors.surface, borderColor: colors.line, borderRadius: radius.pill, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 },
   chipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { color: colors.muted, fontSize: 13, fontWeight: '700' },
   chipTextSelected: { color: colors.surface, fontSize: 13, fontWeight: '800' },
+  modalBackdrop: { backgroundColor: 'rgba(18, 24, 38, 0.42)', flex: 1, justifyContent: 'flex-end' },
+  modalSheet: { backgroundColor: colors.canvas, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, gap: spacing.md, paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
+  modalTitle: { color: colors.ink, fontSize: 20, fontWeight: '900' },
+  modalOptions: { gap: 8 },
+  modalOption: { backgroundColor: colors.surface, borderColor: colors.line, borderRadius: radius.sm, borderWidth: 1, minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.md },
+  modalOptionSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  modalOptionText: { color: colors.ink, fontSize: 15, fontWeight: '800' },
+  modalOptionTextSelected: { color: colors.surface },
   list: { gap: spacing.md, paddingBottom: 24, paddingTop: spacing.md },
   card: { backgroundColor: colors.surface, borderColor: colors.line, borderRadius: radius.md, borderWidth: 1, gap: 6, padding: spacing.md },
   cardTitle: { color: colors.ink, fontSize: 19, fontWeight: '900' },

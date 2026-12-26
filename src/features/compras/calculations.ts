@@ -58,7 +58,7 @@ function addMonths(dateValue: string, monthOffset: number): string {
   return formatDate(new Date(Date.UTC(targetYear, normalizedMonth, day)));
 }
 
-function buildAmounts(totalMinor: number, count: number): number[] {
+export function calculateInstallmentAmounts(totalMinor: number, count: number): number[] {
   if (!Number.isInteger(totalMinor) || totalMinor <= 0) {
     throw new Error('El monto total debe ser un entero positivo en centavos.');
   }
@@ -70,6 +70,13 @@ function buildAmounts(totalMinor: number, count: number): number[] {
   return Array.from({ length: count }, (_, index) => base + (index < remainder ? 1 : 0));
 }
 
+export function calculateCompletionDate(firstDueDate: string, count: number): string {
+  if (!Number.isInteger(count) || count <= 0) {
+    throw new Error('El número de mensualidades debe ser un entero positivo.');
+  }
+  return addMonths(firstDueDate, count - 1);
+}
+
 export function calculateMonthlyAmount(compra: CompraMSI): number {
   return Math.floor(compra.montoTotalCentavos / compra.mesesAPagar);
 }
@@ -79,7 +86,7 @@ export function calculateInstallments(
   asOfDate = formatDate(new Date())
 ): Installment[] {
   parseDate(asOfDate);
-  const amounts = buildAmounts(compra.montoTotalCentavos, compra.mesesAPagar);
+  const amounts = calculateInstallmentAmounts(compra.montoTotalCentavos, compra.mesesAPagar);
   return amounts.map((amountMinor, index) => {
     const dueDate = addMonths(compra.fechaPrimerCargo, index);
     const status: InstallmentStatus = dueDate < asOfDate
@@ -109,10 +116,16 @@ export function calculateFinancialSummary(
   };
 }
 
-export function calculateActiveMonthlyCommitment(compras: CompraMSI[]): number {
+export function calculateActiveMonthlyCommitment(
+  compras: CompraMSI[],
+  asOfDate = formatDate(new Date())
+): number {
+  const month = asOfDate.slice(0, 7);
   return compras
     .filter((compra) => compra.estado === 'active')
-    .reduce((total, compra) => total + calculateMonthlyAmount(compra), 0);
+    .flatMap((compra) => calculateInstallments(compra, asOfDate))
+    .filter((installment) => installment.dueDate.startsWith(month))
+    .reduce((total, installment) => total + installment.amountMinor, 0);
 }
 
 export function calculateActiveRemainingDebt(
@@ -131,30 +144,36 @@ export function isCompraFinished(compra: CompraMSI, asOfDate = formatDate(new Da
 export function calculateUpcomingCharges(
   compras: CompraMSI[],
   asOfDate = formatDate(new Date()),
-  daysAhead = 30
+  _daysAhead = 30
 ): UpcomingCharge[] {
-  const endDate = addDays(asOfDate, daysAhead);
+  const year = Number(asOfDate.slice(0, 4));
+  const month = Number(asOfDate.slice(5, 7)) - 1;
+  const monthStart = formatDate(new Date(Date.UTC(year, month, 1))).slice(0, 7);
   return compras
     .filter((compra) => compra.estado === 'active')
     .flatMap((compra) => calculateInstallments(compra, asOfDate)
-      .filter((installment) => installment.dueDate >= asOfDate && installment.dueDate <= endDate)
+      .filter((installment) => installment.dueDate.startsWith(monthStart))
       .map((installment) => ({ ...installment, compraId: compra.id, nombreProducto: compra.nombreProducto, totalInstallments: compra.mesesAPagar })))
     .sort((first, second) => first.dueDate.localeCompare(second.dueDate) || first.compraId - second.compraId);
 }
 
 export function calculateMonthlyProjection(
   compras: CompraMSI[],
-  startDate = formatDate(new Date()),
-  monthCount = 6
+  startDate = formatDate(new Date())
 ): MonthlyProjection[] {
   const startMonth = startDate.slice(0, 7);
-  return Array.from({ length: monthCount }, (_, index) => {
-    const month = addMonths(`${startMonth}-01`, index).slice(0, 7);
-    const charges = compras
-      .filter((compra) => compra.estado === 'active')
-      .flatMap((compra) => calculateInstallments(compra, startDate))
-      .filter((installment) => installment.dueDate.startsWith(month));
+  const activeCharges = compras
+    .filter((compra) => compra.estado === 'active')
+    .flatMap((compra) => calculateInstallments(compra, startDate));
 
+  const chargeMonths = Array.from(new Set(
+    activeCharges
+      .map((installment) => installment.dueDate.slice(0, 7))
+      .filter((month) => month >= startMonth)
+  )).sort();
+
+  return chargeMonths.map((month) => {
+    const charges = activeCharges.filter((installment) => installment.dueDate.startsWith(month));
     return {
       month,
       totalMinor: charges.reduce((total, charge) => total + charge.amountMinor, 0),

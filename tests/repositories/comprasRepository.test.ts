@@ -1,5 +1,56 @@
-import { describe, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+
+import type { SQLiteDatabase } from 'expo-sqlite';
+import {
+  archiveCategoryName,
+  archiveFinancialAccountName,
+  archiveMerchantName,
+  listCategoryNames,
+  listFinancialAccountNames,
+  listMerchantNames,
+} from '../../src/database/repositories/comprasRepository';
 
 describe('Compras repository', () => {
   it.todo('persists and retrieves an MSI purchase');
+
+  it('archives names case-insensitively for all autocomplete tables', async () => {
+    const runs: Array<{ query: string; values: unknown[] }> = [];
+    const database = {
+      runAsync: async (query: string, ...values: unknown[]) => {
+        runs.push({ query, values });
+      },
+    } as unknown as SQLiteDatabase;
+
+    await archiveFinancialAccountName(database, ' BBVA ');
+    await archiveCategoryName(database, 'Tecnologia');
+    await archiveMerchantName(database, 'Amazon');
+
+    expect(runs).toHaveLength(3);
+    expect(runs[0].query).toContain('UPDATE financial_accounts');
+    expect(runs[1].query).toContain('UPDATE categories');
+    expect(runs[2].query).toContain('UPDATE merchants');
+    for (const run of runs) {
+      expect(run.query).toContain('name = ? COLLATE NOCASE');
+      expect(run.query).toContain('archived_at IS NULL');
+    }
+  });
+
+  it('lists unique active names for autocomplete options', async () => {
+    const queries: string[] = [];
+    const database = {
+      getAllAsync: async (query: string) => {
+        queries.push(query);
+        return [{ name: 'BBVA' }, { name: 'bbva' }, { name: ' Nu ' }];
+      },
+    } as unknown as SQLiteDatabase;
+
+    await expect(listFinancialAccountNames(database)).resolves.toEqual(['BBVA', 'Nu']);
+    await expect(listCategoryNames(database)).resolves.toEqual(['BBVA', 'Nu']);
+    await expect(listMerchantNames(database)).resolves.toEqual(['BBVA', 'Nu']);
+    expect(queries).toEqual([
+      expect.stringContaining('FROM financial_accounts'),
+      expect.stringContaining('FROM categories'),
+      expect.stringContaining('FROM merchants'),
+    ]);
+  });
 });

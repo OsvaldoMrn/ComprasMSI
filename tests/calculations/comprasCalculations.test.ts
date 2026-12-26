@@ -57,7 +57,7 @@ describe('Compra MSI calculations', () => {
 
   it('calculates the current monthly commitment across active purchases', () => {
     const secondPurchase = { ...purchase, id: 2, montoTotalCentavos: 6000, mesesAPagar: 6 };
-    expect(calculateActiveMonthlyCommitment([purchase, secondPurchase])).toBe(3333 + 1000);
+    expect(calculateActiveMonthlyCommitment([purchase, secondPurchase], '2026-02-01')).toBe(3334 + 1000);
   });
 
   it('excludes archived purchases from aggregate debt metrics', () => {
@@ -65,15 +65,16 @@ describe('Compra MSI calculations', () => {
     expect(calculateActiveRemainingDebt([purchase, archivedPurchase], '2026-02-01')).toBe(10000);
   });
 
-  it('lists upcoming charges within the requested horizon', () => {
+  it('lists charges from the current calendar month', () => {
     const charges = calculateUpcomingCharges([purchase], '2026-02-01', 60);
-    expect(charges.map((charge) => charge.dueDate)).toEqual(['2026-02-28', '2026-03-28']);
+    expect(charges.map((charge) => charge.dueDate)).toEqual(['2026-02-28']);
     expect(charges[0].nombreProducto).toBe('PS5');
   });
 
-  it('projects charges by calendar month', () => {
-    const projection = calculateMonthlyProjection([purchase], '2026-02-01', 4);
-    expect(projection.map((month) => month.totalMinor)).toEqual([3334, 3333, 3333, 0]);
-    expect(projection.map((month) => month.chargeCount)).toEqual([1, 1, 1, 0]);
+  it('projects only calendar months that contain charges', () => {
+    const projection = calculateMonthlyProjection([purchase], '2026-02-01');
+    expect(projection.map((month) => month.month)).toEqual(['2026-02', '2026-03', '2026-04']);
+    expect(projection.map((month) => month.totalMinor)).toEqual([3334, 3333, 3333]);
+    expect(projection.map((month) => month.chargeCount)).toEqual([1, 1, 1]);
   });
 });

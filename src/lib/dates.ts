@@ -5,6 +5,15 @@ export function getLocalDateISO(date = new Date()): string {
 	return `${year}-${month}-${day}`;
 }
 
+export function parseDateISOToLocalDate(value: string): Date {
+	const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+	if (!match) throw new RangeError('Expected a date in YYYY-MM-DD format.');
+
+	const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+	if (getLocalDateISO(date) !== value) throw new RangeError('Invalid calendar date.');
+	return date;
+}
+
 export function formatDateInput(value: string): string {
 	const isoMatch = value.match(/^(\d{4})[- ](\d{2})[- ](\d{2})$/);
 	if (isoMatch) return `${isoMatch[3]} ${isoMatch[2]} ${isoMatch[1]}`;
@@ -19,7 +28,28 @@ export function formatDateForInput(value: string): string {
 	const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
 	return match ? `${match[3]} ${match[2]} ${match[1]}` : formatDateInput(value);
 }
+export function formatDateLong(value: string): string {
+	try {
+		return new Intl.DateTimeFormat('es-MX', {
+			weekday: 'long',
+			day: 'numeric',
+			month: 'long',
+			year: 'numeric',
+		}).format(parseDateISOToLocalDate(value));
+	} catch {
+		return formatDateForInput(value);
+	}
+}
 
+export function formatMonthLong(value: string): string {
+	const match = value.match(/^(\d{4})-(\d{2})$/);
+	if (!match) return value;
+	const date = new Date(Number(match[1]), Number(match[2]) - 1, 1);
+	return new Intl.DateTimeFormat('es-MX', {
+		month: 'long',
+		year: 'numeric',
+	}).format(date);
+}
 export function parseDateInputToISO(value: string): string {
 	const isoMatch = value.match(/^(\d{4})[- ](\d{2})[- ](\d{2})$/);
 	if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;

@@ -76,6 +76,58 @@ export async function getCompraById(
   return row ? mapCompra(row) : null;
 }
 
+type NameRow = { name: string };
+type NameTable = 'financial_accounts' | 'categories' | 'merchants';
+
+async function listActiveNames(database: SQLiteDatabase, table: NameTable): Promise<string[]> {
+  const rows = await database.getAllAsync<NameRow>(
+    `SELECT name FROM ${table} WHERE archived_at IS NULL ORDER BY name COLLATE NOCASE`
+  );
+  const seen = new Set<string>();
+
+  return rows.flatMap(({ name }) => {
+    const trimmedName = name.trim();
+    const normalizedName = trimmedName.toLocaleLowerCase();
+    if (!trimmedName || seen.has(normalizedName)) return [];
+    seen.add(normalizedName);
+    return [trimmedName];
+  });
+}
+
+export function listFinancialAccountNames(database: SQLiteDatabase): Promise<string[]> {
+  return listActiveNames(database, 'financial_accounts');
+}
+
+export function listCategoryNames(database: SQLiteDatabase): Promise<string[]> {
+  return listActiveNames(database, 'categories');
+}
+
+export function listMerchantNames(database: SQLiteDatabase): Promise<string[]> {
+  return listActiveNames(database, 'merchants');
+}
+
+async function archiveActiveName(database: SQLiteDatabase, table: NameTable, name: string): Promise<void> {
+  const now = new Date().toISOString();
+  await database.runAsync(
+    `UPDATE ${table} SET archived_at = ?, updated_at = ? WHERE name = ? COLLATE NOCASE AND archived_at IS NULL`,
+    now,
+    now,
+    name.trim()
+  );
+}
+
+export function archiveFinancialAccountName(database: SQLiteDatabase, name: string): Promise<void> {
+  return archiveActiveName(database, 'financial_accounts', name);
+}
+
+export function archiveCategoryName(database: SQLiteDatabase, name: string): Promise<void> {
+  return archiveActiveName(database, 'categories', name);
+}
+
+export function archiveMerchantName(database: SQLiteDatabase, name: string): Promise<void> {
+  return archiveActiveName(database, 'merchants', name);
+}
+
 function addMonths(dateValue: string, monthOffset: number): string {
   const date = new Date(`${dateValue}T00:00:00Z`);
   date.setUTCMonth(date.getUTCMonth() + monthOffset);
@@ -99,7 +151,7 @@ export async function createCompra(
     let accountId: number | null = null;
     if (input.tarjetaNombre?.trim()) {
       const account = await transaction.getFirstAsync<{ id: number }>(
-        'SELECT id FROM financial_accounts WHERE name = ? AND archived_at IS NULL LIMIT 1',
+        'SELECT id FROM financial_accounts WHERE name = ? COLLATE NOCASE AND archived_at IS NULL LIMIT 1',
         input.tarjetaNombre.trim()
       );
       if (account) {
@@ -119,7 +171,7 @@ export async function createCompra(
     let categoryId: number | null = null;
     if (input.categoriaNombre?.trim()) {
       const category = await transaction.getFirstAsync<{ id: number }>(
-        'SELECT id FROM categories WHERE name = ? AND archived_at IS NULL LIMIT 1',
+        'SELECT id FROM categories WHERE name = ? COLLATE NOCASE AND archived_at IS NULL LIMIT 1',
         input.categoriaNombre.trim()
       );
       if (category) {
@@ -139,7 +191,7 @@ export async function createCompra(
     let merchantId: number | null = null;
     if (input.comercioNombre?.trim()) {
       const merchant = await transaction.getFirstAsync<{ id: number }>(
-        'SELECT id FROM merchants WHERE name = ? AND archived_at IS NULL LIMIT 1',
+        'SELECT id FROM merchants WHERE name = ? COLLATE NOCASE AND archived_at IS NULL LIMIT 1',
         input.comercioNombre.trim()
       );
       if (merchant) {
@@ -228,7 +280,7 @@ export async function updateCompra(
     let accountId: number | null = null;
     if (input.tarjetaNombre?.trim()) {
       const account = await transaction.getFirstAsync<{ id: number }>(
-        'SELECT id FROM financial_accounts WHERE name = ? AND archived_at IS NULL LIMIT 1',
+        'SELECT id FROM financial_accounts WHERE name = ? COLLATE NOCASE AND archived_at IS NULL LIMIT 1',
         input.tarjetaNombre.trim()
       );
       if (account) {
@@ -245,7 +297,7 @@ export async function updateCompra(
     let categoryId: number | null = null;
     if (input.categoriaNombre?.trim()) {
       const category = await transaction.getFirstAsync<{ id: number }>(
-        'SELECT id FROM categories WHERE name = ? AND archived_at IS NULL LIMIT 1',
+        'SELECT id FROM categories WHERE name = ? COLLATE NOCASE AND archived_at IS NULL LIMIT 1',
         input.categoriaNombre.trim()
       );
       if (category) {
@@ -262,7 +314,7 @@ export async function updateCompra(
     let merchantId: number | null = null;
     if (input.comercioNombre?.trim()) {
       const merchant = await transaction.getFirstAsync<{ id: number }>(
-        'SELECT id FROM merchants WHERE name = ? AND archived_at IS NULL LIMIT 1',
+        'SELECT id FROM merchants WHERE name = ? COLLATE NOCASE AND archived_at IS NULL LIMIT 1',
         input.comercioNombre.trim()
       );
       if (merchant) {

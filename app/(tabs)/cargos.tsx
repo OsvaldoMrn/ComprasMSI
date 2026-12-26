@@ -6,23 +6,25 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { calculateInstallments, calculateMonthlyProjection, calculateUpcomingCharges } from '../../src/features/compras/calculations';
 import { useComprasMSI } from '../../src/features/compras/hooks';
 import { formatMoney } from '../../src/lib/money';
-import { getLocalDateISO } from '../../src/lib/dates';
+import { formatMonthLong, getLocalDateISO } from '../../src/lib/dates';
 import { colors, radius, spacing } from '../../src/constants/theme';
 
 export default function CargosScreen() {
   const { compras, isLoading } = useComprasMSI();
   const insets = useSafeAreaInsets();
-  const upcomingCharges = calculateUpcomingCharges(compras);
-  const projections = calculateMonthlyProjection(compras);
+  const today = getLocalDateISO();
+  const upcomingCharges = calculateUpcomingCharges(compras, today);
+  const projections = calculateMonthlyProjection(compras, today);
+  const currentMonth = formatMonthLong(today.slice(0, 7));
   const [expandedMonth, setExpandedMonth] = useState<string | null>(projections[0]?.month ?? null);
 
   return (
     <ScrollView style={styles.scrollView} contentContainerStyle={[styles.content, { paddingTop: insets.top + spacing.xl, paddingBottom: insets.bottom + 48 }]}>
       <Text style={styles.kicker}>VISTA GENERAL</Text>
       <Text style={styles.title}>Cargos MSI</Text>
-      <Text style={styles.subtitle}>Lo que viene en los próximos 30 días.</Text>
+      <Text style={styles.subtitle}>Cargos proyectados para {currentMonth}.</Text>
       {isLoading ? <Text style={styles.muted}>Cargando...</Text> : upcomingCharges.length === 0 ? (
-        <View style={styles.empty}><Text style={styles.emptyTitle}>Todo despejado</Text><Text style={styles.muted}>No hay cargos proyectados en los próximos 30 días.</Text></View>
+        <View style={styles.empty}><Text style={styles.emptyTitle}>Todo despejado</Text><Text style={styles.muted}>No hay cargos proyectados para este mes.</Text></View>
       ) : upcomingCharges.map((charge) => (
         <Link key={`${charge.compraId}-${charge.number}`} href={{ pathname: '/compras/[id]', params: { id: charge.compraId.toString() } }} asChild>
           <Pressable style={styles.charge}>
@@ -35,10 +37,11 @@ export default function CargosScreen() {
         </Link>
       ))}
       <Text style={styles.sectionTitle}>Proyección de compromisos</Text>
-      <Text style={styles.muted}>Toca un mes para ver qué compras lo componen.</Text>
+      <Text style={styles.muted}>Toca un mes para ver qué compras lo componen. El último mes marcado es cuando quedas libre de deuda.</Text>
       <View style={styles.projectionList}>
-        {projections.map((projection) => {
+        {projections.map((projection, projectionIndex) => {
           const expanded = expandedMonth === projection.month;
+          const isDebtFreeMonth = projectionIndex === projections.length - 1;
           const monthCharges = compras
             .filter((compra) => compra.estado === 'active')
             .flatMap((compra) => calculateInstallments(compra, getLocalDateISO()).map((installment) => ({ ...installment, nombreProducto: compra.nombreProducto, compraId: compra.id, totalInstallments: compra.mesesAPagar })))
@@ -46,7 +49,7 @@ export default function CargosScreen() {
           return (
             <View key={projection.month} style={styles.projectionBlock}>
               <Pressable style={styles.projectionRow} onPress={() => setExpandedMonth(expanded ? null : projection.month)}>
-                <View><Text style={styles.month}>{formatMonth(projection.month)}</Text><Text style={styles.muted}>{projection.chargeCount} cargo(s)</Text></View>
+                <View><Text style={styles.month}>{formatMonth(projection.month)}</Text><Text style={isDebtFreeMonth ? styles.debtFreeLabel : styles.muted}>{isDebtFreeMonth ? 'Último mes' : `${projection.chargeCount} cargo(s)`}</Text></View>
                 <View style={styles.projectionRight}><Text style={styles.projectionAmount}>{formatMoney(projection.totalMinor)}</Text><Text style={styles.chevron}>{expanded ? '−' : '+'}</Text></View>
               </Pressable>
               {expanded ? <View style={styles.breakdown}>
@@ -82,6 +85,7 @@ const styles = StyleSheet.create({
   projectionBlock: { backgroundColor: colors.surface, borderColor: colors.line, borderRadius: radius.md, borderWidth: 1, overflow: 'hidden' },
   projectionRow: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', padding: spacing.md },
   month: { color: colors.ink, fontSize: 16, fontWeight: '900' },
+  debtFreeLabel: { color: colors.success, fontSize: 13, fontWeight: '800' },
   projectionRight: { alignItems: 'center', flexDirection: 'row', gap: spacing.sm },
   projectionAmount: { color: colors.primary, fontSize: 16, fontWeight: '900' },
   chevron: { color: colors.primary, fontSize: 22, fontWeight: '800', width: 20 },

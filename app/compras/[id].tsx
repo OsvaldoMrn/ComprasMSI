@@ -1,6 +1,7 @@
 import { Redirect, router, Stack, useLocalSearchParams } from 'expo-router';
 import { useRef, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Dimensions, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import type { ScrollViewInstance, TextInputInstance } from 'react-native';
 import { CompraForm } from '../../src/components/compras/CompraForm';
 import { getCompraById } from '../../src/database/repositories/comprasRepository';
 import { calculateFinancialSummary } from '../../src/features/compras/calculations';
@@ -16,8 +17,21 @@ export default function CompraDetalleScreen() {
   const { update, archive } = useComprasMSI();
   const [compra, setCompra] = useState<CompraMSI | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const scrollOffset = useRef(0);
+  const keyboardHeight = useRef(0);
+
+  useEffect(() => {
+    const subscriptions = [
+      Keyboard.addListener('keyboardDidShow', (event) => {
+        keyboardHeight.current = event.endCoordinates.height;
+      }),
+      Keyboard.addListener('keyboardDidHide', () => {
+        keyboardHeight.current = 0;
+      }),
+    ];
+    return () => subscriptions.forEach((subscription) => subscription.remove());
+  }, []);
 
   useEffect(() => {
     async function load() {
@@ -33,14 +47,22 @@ export default function CompraDetalleScreen() {
   const currentCompra = compra;
   const summary = calculateFinancialSummary(currentCompra);
 
-  function revealField(input: TextInput) {
+  function revealField(input: TextInputInstance) {
     requestAnimationFrame(() => {
       setTimeout(() => {
-        input.measureInWindow((_x, y) => {
-          const targetOffset = Math.max(0, scrollOffset.current + y - 96);
-          scrollRef.current?.scrollTo({ y: targetOffset, animated: true });
+        input.measureInWindow((_x, y, _width, height) => {
+          const visibleBottom = Dimensions.get('window').height - keyboardHeight.current - 32;
+          const fieldBottom = y + height;
+          const targetOffset = fieldBottom > visibleBottom
+            ? scrollOffset.current + fieldBottom - visibleBottom
+            : y < 96
+              ? scrollOffset.current + y - 96
+              : scrollOffset.current;
+          if (targetOffset !== scrollOffset.current) {
+            scrollRef.current?.scrollTo({ y: Math.max(0, targetOffset), animated: true });
+          }
         });
-      }, 220);
+      }, 180);
     });
   }
 

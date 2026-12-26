@@ -24,13 +24,8 @@
     "plugins": [
       "expo-router",
       "expo-sqlite",
-      "expo-font"
-    ],
-    "extra": {
-      "router": {},
-      "eas": {
-        "projectId": "d63599cf-85d7-4dae-837f-badc8dd01701"
-      }
-    }
+      "expo-font",
+      "@react-native-community/datetimepicker"
+    ]
   }
 }
