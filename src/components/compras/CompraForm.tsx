@@ -129,7 +129,7 @@ export function CompraForm({ initialValue, submitLabel, onSubmit, scrollable = t
   const formContent = (
     <>
       <Field label="Producto" value={nombreProducto} onChangeText={setNombreProducto} onFocus={onFieldFocus ?? revealField} error={errors.nombreProducto} />
-      <Field label="Monto total" helper="En pesos mexicanos" value={formatMoneyInput(monto)} onChangeText={(value) => setMonto(normalizeMoneyInput(value))} keyboardType="decimal-pad" onFocus={onFieldFocus ?? revealField} error={errors.montoTotalCentavos} />
+      <Field label="Monto total" value={formatMoneyInput(monto)} onChangeText={(value) => setMonto(normalizeMoneyInput(value))} keyboardType="decimal-pad" onFocus={onFieldFocus ?? revealField} error={errors.montoTotalCentavos} />
       <Field label="Número de meses" value={meses} onChangeText={setMeses} keyboardType="number-pad" onFocus={onFieldFocus ?? revealField} error={errors.mesesAPagar} />
       <InstallmentPreview monto={monto} meses={meses} />
       <DateField label="Fecha de compra" value={fechaCompra} onChange={setFechaCompra} error={errors.fechaCompra} />

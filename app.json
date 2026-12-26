@@ -25,6 +25,13 @@
       "expo-router",
       "expo-sqlite",
       "expo-font",
+      [
+        "expo-navigation-bar",
+        {
+          "enforceContrast": false,
+          "style": "dark"
+        }
+      ],
       "@react-native-community/datetimepicker"
     ]
   }
