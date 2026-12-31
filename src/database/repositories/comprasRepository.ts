@@ -362,22 +362,27 @@ export async function updateCompra(
   });
 }
 
-export async function archiveCompra(database: SQLiteDatabase, id: number): Promise<void> {
-  await database.runAsync(
-    `UPDATE transactions SET archived_at = ?, updated_at = ? WHERE id = ?`,
-    new Date().toISOString(),
-    new Date().toISOString(),
-    id
-  );
-}
+export async function deleteCompra(database: SQLiteDatabase, id: number): Promise<void> {
+  await database.withExclusiveTransactionAsync(async (transaction) => {
+    const plan = await transaction.getFirstAsync<{ id: number }>(
+      'SELECT id FROM installment_plans WHERE transaction_id = ?',
+      id
+    );
 
-export async function restoreCompra(database: SQLiteDatabase, id: number): Promise<void> {
-  const now = new Date().toISOString();
-  await database.runAsync(
-    'UPDATE transactions SET archived_at = NULL, updated_at = ? WHERE id = ?',
-    now,
-    id
-  );
+    if (plan) {
+      await transaction.runAsync(
+        `DELETE FROM payment_allocations
+         WHERE installment_id IN (
+           SELECT id FROM installments WHERE installment_plan_id = ?
+         )`,
+        plan.id
+      );
+      await transaction.runAsync('DELETE FROM installments WHERE installment_plan_id = ?', plan.id);
+      await transaction.runAsync('DELETE FROM installment_plans WHERE id = ?', plan.id);
+    }
+
+    await transaction.runAsync('DELETE FROM transactions WHERE id = ?', id);
+  });
 }
 
 export type ComprasRepository = {
@@ -385,6 +390,5 @@ export type ComprasRepository = {
   getById: typeof getCompraById;
   create: typeof createCompra;
   update: typeof updateCompra;
-  archive: typeof archiveCompra;
-  restore: typeof restoreCompra;
+  remove: typeof deleteCompra;
 };

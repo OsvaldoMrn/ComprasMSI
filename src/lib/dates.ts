@@ -41,6 +41,18 @@ export function formatDateLong(value: string): string {
 	}
 }
 
+export function formatDateReadable(value: string): string {
+	try {
+		return new Intl.DateTimeFormat('es-MX', {
+			day: 'numeric',
+			month: 'long',
+			year: 'numeric',
+		}).format(parseDateISOToLocalDate(value));
+	} catch {
+		return formatDateForInput(value);
+	}
+}
+
 export function formatMonthLong(value: string): string {
 	const match = value.match(/^(\d{4})-(\d{2})$/);
 	if (!match) return value;

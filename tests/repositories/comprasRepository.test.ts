@@ -5,6 +5,7 @@ import {
   archiveCategoryName,
   archiveFinancialAccountName,
   archiveMerchantName,
+  deleteCompra,
   listCategoryNames,
   listFinancialAccountNames,
   listMerchantNames,
@@ -33,6 +34,28 @@ describe('Compras repository', () => {
       expect(run.query).toContain('name = ? COLLATE NOCASE');
       expect(run.query).toContain('archived_at IS NULL');
     }
+  });
+
+  it('deletes a purchase and its dependent records in foreign-key order', async () => {
+    const queries: string[] = [];
+    const transaction = {
+      getFirstAsync: async () => ({ id: 12 }),
+      runAsync: async (query: string) => {
+        queries.push(query);
+      },
+    };
+    const database = {
+      withExclusiveTransactionAsync: async (task: (transaction: typeof transaction) => Promise<void>) => task(transaction),
+    } as unknown as SQLiteDatabase;
+
+    await deleteCompra(database, 7);
+
+    expect(queries.map((query) => query.match(/DELETE FROM (\w+)/)?.[1])).toEqual([
+      'payment_allocations',
+      'installments',
+      'installment_plans',
+      'transactions',
+    ]);
   });
 
   it('lists unique active names for autocomplete options', async () => {

@@ -8,14 +8,15 @@ import { calculateFinancialSummary, calculateMonthlyAmount, isCompraFinished } f
 import { useComprasMSI } from '../../src/features/compras/hooks';
 import type { CompraMSI } from '../../src/features/compras/types';
 import { colors, radius, spacing } from '../../src/constants/theme';
+import { formatMonthLong } from '../../src/lib/dates';
 import { formatMoney } from '../../src/lib/money';
 import { listCategoryNames, listFinancialAccountNames } from '../../src/database/repositories/comprasRepository';
 
-type StatusFilter = 'all' | 'active' | 'finished' | 'archived';
+type StatusFilter = 'all' | 'active' | 'finished';
 type SortOption = 'recent' | 'monthly' | 'debt' | 'completion';
 
 export default function ComprasScreen() {
-  const { compras, isLoading, error, restore } = useComprasMSI();
+  const { compras, isLoading, error } = useComprasMSI();
   const database = useSQLiteContext();
   const insets = useSafeAreaInsets();
   const [search, setSearch] = useState('');
@@ -57,7 +58,7 @@ export default function ComprasScreen() {
       const matchesCategory = !normalizedCategory || compra.categoriaNombre?.toLocaleLowerCase() === normalizedCategory;
       const matchesCard = !normalizedCard || compra.tarjetaNombre?.toLocaleLowerCase() === normalizedCard;
       const finished = compra.estado === 'active' && isCompraFinished(compra);
-      const matchesStatus = statusFilter === 'all' || (statusFilter === 'archived' && compra.estado === 'archived') || (statusFilter === 'finished' && finished) || (statusFilter === 'active' && compra.estado === 'active' && !finished);
+      const matchesStatus = statusFilter === 'all' || (statusFilter === 'finished' && finished) || (statusFilter === 'active' && compra.estado === 'active' && !finished);
       return matchesSearch && matchesCategory && matchesCard && matchesStatus;
     }).sort((first, second) => compareCompras(first, second, sortOption));
   }, [cardFilter, categoryFilter, compras, search, sortOption, statusFilter]);
@@ -75,14 +76,14 @@ export default function ComprasScreen() {
         </Pressable>
       </View>
       <Text style={styles.controlLabel}>MOSTRAR</Text>
-      <View style={styles.chipRow}>{(['active', 'finished', 'archived', 'all'] as StatusFilter[]).map((option) => <Pressable key={option} style={[styles.chip, statusFilter === option && styles.chipSelected]} onPress={() => setStatusFilter(option)}><Text style={statusFilter === option ? styles.chipTextSelected : styles.chipText}>{statusLabel(option)}</Text></Pressable>)}</View>
+      <View style={styles.chipRow}>{(['active', 'finished', 'all'] as StatusFilter[]).map((option) => <Pressable key={option} style={[styles.chip, statusFilter === option && styles.chipSelected]} onPress={() => setStatusFilter(option)}><Text style={statusFilter === option ? styles.chipTextSelected : styles.chipText}>{statusLabel(option)}</Text></Pressable>)}</View>
       <Text style={styles.controlLabel}>ORDENAR POR</Text>
       <View style={styles.chipRow}>{(['recent', 'monthly', 'debt', 'completion'] as SortOption[]).map((option) => <Pressable key={option} style={[styles.chip, sortOption === option && styles.chipSelected]} onPress={() => setSortOption(option)}><Text style={sortOption === option ? styles.chipTextSelected : styles.chipText}>{sortLabel(option)}</Text></Pressable>)}</View>
       {isLoading ? <ActivityIndicator /> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {!isLoading && compras.length === 0 ? <Text style={styles.empty}>Todavía no tienes compras registradas.</Text> : null}
       {!isLoading && compras.length > 0 && visibleCompras.length === 0 ? <Text style={styles.empty}>No hay compras que coincidan con estos filtros.</Text> : null}
-      <FlatList data={visibleCompras} keyExtractor={(item) => item.id.toString()} contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]} renderItem={({ item }) => <View style={styles.card}><Link href={{ pathname: '/compras/[id]', params: { id: item.id.toString() } }} asChild><Pressable><Text style={styles.cardTitle}>{item.nombreProducto}</Text><Text style={styles.cardAmount}>{getPrimaryValue(item, sortOption)}</Text><Text style={styles.cardMeta}>{item.mesesAPagar} meses  ·  {item.fechaCompra}</Text><View style={styles.tagRow}>{item.tarjetaNombre ? <Text style={styles.tag}>{item.tarjetaNombre}</Text> : null}{item.categoriaNombre ? <Text style={styles.tag}>{item.categoriaNombre}</Text> : null}<Text style={[styles.tag, item.estado === 'archived' ? styles.tagArchived : isCompraFinished(item) ? styles.tagFinished : styles.tagActive]}>{item.estado === 'archived' ? 'Archivada' : isCompraFinished(item) ? 'Terminada' : 'Activa'}</Text></View></Pressable></Link>{item.estado === 'archived' ? <Pressable style={styles.restoreButton} onPress={() => void restore(item.id)}><Text style={styles.restoreText}>Restaurar</Text></Pressable> : null}</View>} />
+      <FlatList data={visibleCompras} keyExtractor={(item) => item.id.toString()} contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]} renderItem={({ item }) => <View style={styles.card}><Link href={{ pathname: '/compras/[id]', params: { id: item.id.toString() } }} asChild><Pressable><Text style={styles.cardTitle}>{item.nombreProducto}</Text><Text style={styles.cardAmount}>{getPrimaryValue(item, sortOption)}</Text><Text style={styles.cardMeta}>{item.mesesAPagar} meses  ·  {formatMonthLong(item.fechaCompra.slice(0, 7))}</Text><View style={styles.tagRow}>{item.tarjetaNombre ? <Text style={styles.tag}>{item.tarjetaNombre}</Text> : null}{item.categoriaNombre ? <Text style={styles.tag}>{item.categoriaNombre}</Text> : null}<Text style={[styles.tag, item.estado === 'archived' ? styles.tagArchived : isCompraFinished(item) ? styles.tagFinished : styles.tagActive]}>{item.estado === 'archived' ? 'Archivada' : isCompraFinished(item) ? 'Terminada' : 'Activa'}</Text></View></Pressable></Link></View>} />
       <Modal visible={openFilter !== null} transparent animationType="fade" onRequestClose={() => setOpenFilter(null)}>
         <Pressable style={styles.modalBackdrop} onPress={() => setOpenFilter(null)}>
           <Pressable style={[styles.modalSheet, { paddingBottom: insets.bottom + spacing.lg }]} onPress={() => null}>
@@ -112,7 +113,7 @@ export default function ComprasScreen() {
   );
 }
 
-function statusLabel(status: StatusFilter): string { return { all: 'Todas', active: 'Activas', finished: 'Terminadas', archived: 'Archivadas' }[status]; }
+function statusLabel(status: StatusFilter): string { return { all: 'Todas', active: 'Activas', finished: 'Terminadas' }[status]; }
 function sortLabel(sort: SortOption): string { return { recent: 'Recientes', monthly: 'Mensualidad', debt: 'Deuda', completion: 'Término' }[sort]; }
 function compareCompras(first: CompraMSI, second: CompraMSI, sort: SortOption): number { if (sort === 'monthly') return calculateMonthlyAmount(second) - calculateMonthlyAmount(first); if (sort === 'debt') return calculateFinancialSummary(second).remainingDebtMinor - calculateFinancialSummary(first).remainingDebtMinor; if (sort === 'completion') return calculateFinancialSummary(first).completionDate.localeCompare(calculateFinancialSummary(second).completionDate); return second.fechaCompra.localeCompare(first.fechaCompra) || second.id - first.id; }
 function getPrimaryValue(compra: CompraMSI, sort: SortOption): string {
@@ -161,9 +162,7 @@ const styles = StyleSheet.create({
   tag: { backgroundColor: colors.canvas, borderRadius: radius.pill, color: colors.muted, fontSize: 12, fontWeight: '700', overflow: 'hidden', paddingHorizontal: 9, paddingVertical: 5 },
   tagActive: { backgroundColor: colors.successSoft, color: colors.success },
   tagFinished: { backgroundColor: colors.primarySoft, color: colors.primary },
-  tagArchived: { backgroundColor: colors.dangerSoft, color: colors.danger },
-  restoreButton: { alignItems: 'center', borderColor: colors.primary, borderRadius: radius.sm, borderWidth: 1, marginTop: 10, minHeight: 40, justifyContent: 'center' },
-  restoreText: { color: colors.primary, fontWeight: '800' },
+  tagArchived: { backgroundColor: colors.canvas, color: colors.muted },
   empty: { color: colors.muted, paddingVertical: 30, textAlign: 'center' },
   error: { color: colors.danger },
 });

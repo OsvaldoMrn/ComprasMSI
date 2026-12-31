@@ -30,14 +30,13 @@ export default function CargosScreen() {
           <Pressable style={styles.charge}>
             <View style={styles.chargeCopy}>
               <Text style={styles.chargeTitle}>{charge.nombreProducto}</Text>
-              <Text style={styles.chargeMeta}>Cargo {charge.number}/{charge.totalInstallments}  ·  {charge.dueDate}</Text>
+              <Text style={styles.chargeMeta}>Cargo {charge.number}/{charge.totalInstallments}  ·  {formatMonthLong(charge.dueDate.slice(0, 7))}</Text>
             </View>
             <Text style={styles.chargeAmount}>{formatMoney(charge.amountMinor)}</Text>
           </Pressable>
         </Link>
       ))}
       <Text style={styles.sectionTitle}>Proyección de compromisos</Text>
-      <Text style={styles.muted}>Toca un mes para ver qué compras lo componen. El último mes marcado es cuando quedas libre de deuda.</Text>
       <View style={styles.projectionList}>
         {projections.map((projection, projectionIndex) => {
           const expanded = expandedMonth === projection.month;
@@ -53,7 +52,17 @@ export default function CargosScreen() {
                 <View style={styles.projectionRight}><Text style={styles.projectionAmount}>{formatMoney(projection.totalMinor)}</Text><Text style={styles.chevron}>{expanded ? '−' : '+'}</Text></View>
               </Pressable>
               {expanded ? <View style={styles.breakdown}>
-                {monthCharges.length === 0 ? <Text style={styles.muted}>Sin cargos proyectados.</Text> : monthCharges.map((charge) => <Link key={`${charge.compraId}-${charge.number}`} href={{ pathname: '/compras/[id]', params: { id: charge.compraId.toString() } }} style={styles.breakdownItem}>{charge.nombreProducto} · Cargo {charge.number}/{charge.totalInstallments}  {formatMoney(charge.amountMinor)}</Link>)}
+                {monthCharges.length === 0 ? <Text style={styles.muted}>Sin cargos proyectados.</Text> : monthCharges.map((charge) => (
+                  <Link key={`${charge.compraId}-${charge.number}`} href={{ pathname: '/compras/[id]', params: { id: charge.compraId.toString() } }} asChild>
+                    <Pressable style={styles.breakdownItem}>
+                      <View style={styles.breakdownHeader}>
+                        <Text style={styles.breakdownTitle} numberOfLines={1}>{charge.nombreProducto}</Text>
+                        <Text style={styles.breakdownAmount}>{formatMoney(charge.amountMinor)}</Text>
+                      </View>
+                      <Text style={styles.breakdownMeta}>Cargo {charge.number} de {charge.totalInstallments}</Text>
+                    </Pressable>
+                  </Link>
+                ))}
               </View> : null}
             </View>
           );
@@ -89,8 +98,12 @@ const styles = StyleSheet.create({
   projectionRight: { alignItems: 'center', flexDirection: 'row', gap: spacing.sm },
   projectionAmount: { color: colors.primary, fontSize: 16, fontWeight: '900' },
   chevron: { color: colors.primary, fontSize: 22, fontWeight: '800', width: 20 },
-  breakdown: { backgroundColor: colors.canvas, borderTopColor: colors.line, borderTopWidth: 1, gap: spacing.sm, padding: spacing.md },
-  breakdownItem: { color: colors.ink, fontSize: 14, fontWeight: '700' },
+  breakdown: { backgroundColor: colors.canvas, borderTopColor: colors.line, borderTopWidth: 1, gap: spacing.md, padding: spacing.md },
+  breakdownItem: { gap: 3 },
+  breakdownHeader: { alignItems: 'center', flexDirection: 'row', gap: spacing.sm, justifyContent: 'space-between' },
+  breakdownTitle: { color: colors.ink, flex: 1, fontSize: 14, fontWeight: '800' },
+  breakdownAmount: { color: colors.ink, fontSize: 14, fontWeight: '800' },
+  breakdownMeta: { color: colors.muted, fontSize: 12, fontStyle: 'italic' },
   empty: { backgroundColor: colors.surface, borderColor: colors.line, borderRadius: radius.md, borderWidth: 1, gap: spacing.xs, padding: spacing.lg },
   emptyTitle: { color: colors.ink, fontSize: 17, fontWeight: '900' },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
