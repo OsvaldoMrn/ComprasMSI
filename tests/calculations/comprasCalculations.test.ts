@@ -36,6 +36,14 @@ describe('Compra MSI calculations', () => {
     const summary = calculateFinancialSummary(purchase, '2026-02-28');
     expect(summary.elapsedInstallments).toBe(0);
     expect(summary.installments[0].status).toBe('current');
+    expect(summary.installments[0].coveredByDate).toBe(false);
+    expect(summary.installments[0].paidManually).toBe(false);
+  });
+
+  it('automatically covers a charge the day after its due date without marking it manually', () => {
+    const installments = calculateInstallments(purchase, '2026-03-01');
+    expect(installments[0].coveredByDate).toBe(true);
+    expect(installments[0].paidManually).toBe(false);
   });
 
   it('clamps dates correctly when adding months from the end of a month', () => {
@@ -58,6 +66,21 @@ describe('Compra MSI calculations', () => {
   it('calculates the current monthly commitment across active purchases', () => {
     const secondPurchase = { ...purchase, id: 2, montoTotalCentavos: 6000, mesesAPagar: 6 };
     expect(calculateActiveMonthlyCommitment([purchase, secondPurchase], '2026-02-01')).toBe(3334 + 1000);
+  });
+
+  it('subtracts manually paid installments from debt and monthly projections without moving the planned end date', () => {
+    const manuallyPaidPurchase = { ...purchase, manuallyPaidInstallments: [1] };
+    const summary = calculateFinancialSummary(manuallyPaidPurchase, '2026-02-01');
+
+    expect(summary.coveredInstallments).toBe(1);
+    expect(summary.remainingInstallments).toBe(2);
+    expect(summary.remainingDebtMinor).toBe(6666);
+    expect(summary.completionDate).toBe('2026-04-28');
+    expect(calculateActiveMonthlyCommitment([manuallyPaidPurchase], '2026-02-01')).toBe(0);
+    expect(calculateMonthlyProjection([manuallyPaidPurchase], '2026-02-01').map((month) => month.month)).toEqual([
+      '2026-03',
+      '2026-04',
+    ]);
   });
 
   it('excludes archived purchases from aggregate debt metrics', () => {

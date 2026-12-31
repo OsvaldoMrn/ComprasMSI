@@ -2,7 +2,7 @@ import type { PropsWithChildren } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { createCompra, deleteCompra, listCompras, updateCompra } from '../database/repositories/comprasRepository';
+import { createCompra, deleteCompra, listCompras, setInstallmentManuallyPaid, updateCompra } from '../database/repositories/comprasRepository';
 import type { CompraMSI, NuevaCompraMSI } from '../features/compras/types';
 
 type AppContextValue = {
@@ -13,6 +13,7 @@ type AppContextValue = {
   add: (input: NuevaCompraMSI) => Promise<void>;
   update: (id: number, input: NuevaCompraMSI) => Promise<void>;
   remove: (id: number) => Promise<void>;
+  setInstallmentPaid: (transactionId: number, installmentNumber: number, paid: boolean) => Promise<void>;
 };
 
 import { createContext, useContext } from 'react';
@@ -56,9 +57,14 @@ export function AppProvider({ children }: PropsWithChildren) {
     await refresh();
   }, [database, refresh]);
 
+  const setInstallmentPaid = useCallback(async (transactionId: number, installmentNumber: number, paid: boolean) => {
+    await setInstallmentManuallyPaid(database, transactionId, installmentNumber, paid);
+    await refresh();
+  }, [database, refresh]);
+
   const value = useMemo(
-    () => ({ compras, isLoading, error, refresh, add, update, remove }),
-    [compras, isLoading, error, refresh, add, update, remove]
+    () => ({ compras, isLoading, error, refresh, add, update, remove, setInstallmentPaid }),
+    [compras, isLoading, error, refresh, add, update, remove, setInstallmentPaid]
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

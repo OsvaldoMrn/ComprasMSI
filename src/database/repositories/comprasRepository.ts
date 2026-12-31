@@ -17,6 +17,11 @@ type CompraRow = {
   archived_at: string | null;
 };
 
+type ManuallyPaidInstallmentRow = {
+  transaction_id: number;
+  installment_number: number;
+};
+
 function mapCompra(row: CompraRow): CompraMSI {
   return {
     id: row.id,
@@ -62,7 +67,26 @@ export async function listCompras(
   const rows = await database.getAllAsync<CompraRow>(
     `${PURCHASE_QUERY}${includeArchived ? '' : ' WHERE t.archived_at IS NULL'} ORDER BY t.transaction_date DESC, t.id DESC`
   );
-  return rows.map(mapCompra);
+  const compras = rows.map(mapCompra);
+  if (compras.length === 0) return compras;
+
+  const paidRows = await database.getAllAsync<ManuallyPaidInstallmentRow>(
+    `SELECT p.transaction_id, i.installment_number
+     FROM installment_plans p
+     JOIN installments i ON i.installment_plan_id = p.id
+     WHERE i.paid_at IS NOT NULL`
+  );
+  const paidByCompra = new Map<number, number[]>();
+  for (const row of paidRows) {
+    const numbers = paidByCompra.get(row.transaction_id) ?? [];
+    numbers.push(row.installment_number);
+    paidByCompra.set(row.transaction_id, numbers);
+  }
+
+  return compras.map((compra) => ({
+    ...compra,
+    manuallyPaidInstallments: paidByCompra.get(compra.id) ?? [],
+  }));
 }
 
 export async function getCompraById(
@@ -73,7 +97,36 @@ export async function getCompraById(
     `${PURCHASE_QUERY} WHERE t.id = ?`,
     id
   );
-  return row ? mapCompra(row) : null;
+  if (!row) return null;
+
+  const paidRows = await database.getAllAsync<ManuallyPaidInstallmentRow>(
+    `SELECT p.transaction_id, i.installment_number
+     FROM installment_plans p
+     JOIN installments i ON i.installment_plan_id = p.id
+     WHERE p.transaction_id = ? AND i.paid_at IS NOT NULL`,
+    id
+  );
+  return { ...mapCompra(row), manuallyPaidInstallments: paidRows.map((item) => item.installment_number) };
+}
+
+export async function setInstallmentManuallyPaid(
+  database: SQLiteDatabase,
+  transactionId: number,
+  installmentNumber: number,
+  paid: boolean
+): Promise<void> {
+  await database.runAsync(
+    `UPDATE installments
+     SET paid_at = ?, status = ?, updated_at = ?
+     WHERE installment_plan_id = (
+       SELECT id FROM installment_plans WHERE transaction_id = ?
+     ) AND installment_number = ?`,
+    paid ? new Date().toISOString() : null,
+    paid ? 'paid' : 'pending',
+    new Date().toISOString(),
+    transactionId,
+    installmentNumber
+  );
 }
 
 type NameRow = { name: string };
@@ -347,16 +400,26 @@ export async function updateCompra(
        WHERE id = ?`,
       input.mesesAPagar, input.fechaPrimerCargo, input.montoTotalCentavos, now, plan.id
     );
+    const manuallyPaidRows = await transaction.getAllAsync<{
+      installment_number: number;
+      paid_at: string;
+    }>(
+      'SELECT installment_number, paid_at FROM installments WHERE installment_plan_id = ? AND paid_at IS NOT NULL',
+      plan.id
+    );
+    const manuallyPaidByNumber = new Map(manuallyPaidRows.map((row) => [row.installment_number, row.paid_at]));
     await transaction.runAsync('DELETE FROM installments WHERE installment_plan_id = ?', plan.id);
 
     const amounts = buildInstallmentAmounts(input.montoTotalCentavos, input.mesesAPagar);
     for (const [index, amount] of amounts.entries()) {
+      const paidAt = manuallyPaidByNumber.get(index + 1) ?? null;
       await transaction.runAsync(
         `INSERT INTO installments (
           installment_plan_id, installment_number, due_date, principal_minor,
-          total_minor, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        plan.id, index + 1, addMonths(input.fechaPrimerCargo, index), amount, amount, now, now
+          total_minor, status, paid_at, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        plan.id, index + 1, addMonths(input.fechaPrimerCargo, index), amount, amount,
+        paidAt ? 'paid' : 'pending', paidAt, now, now
       );
     }
   });

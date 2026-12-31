@@ -44,7 +44,7 @@ export default function CargosScreen() {
           const monthCharges = compras
             .filter((compra) => compra.estado === 'active')
             .flatMap((compra) => calculateInstallments(compra, getLocalDateISO()).map((installment) => ({ ...installment, nombreProducto: compra.nombreProducto, compraId: compra.id, totalInstallments: compra.mesesAPagar })))
-            .filter((charge) => charge.dueDate.startsWith(projection.month));
+            .filter((charge) => charge.dueDate.startsWith(projection.month) && !charge.coveredByDate && !charge.paidManually);
           return (
             <View key={projection.month} style={styles.projectionBlock}>
               <Pressable style={styles.projectionRow} onPress={() => setExpandedMonth(expanded ? null : projection.month)}>

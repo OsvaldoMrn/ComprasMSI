@@ -7,11 +7,14 @@ export type Installment = {
   dueDate: string;
   amountMinor: number;
   status: InstallmentStatus;
+  paidManually: boolean;
+  coveredByDate: boolean;
 };
 
 export type CompraFinancialSummary = {
   monthlyAmountMinor: number;
   elapsedInstallments: number;
+  coveredInstallments: number;
   remainingInstallments: number;
   remainingDebtMinor: number;
   completionDate: string;
@@ -87,14 +90,17 @@ export function calculateInstallments(
 ): Installment[] {
   parseDate(asOfDate);
   const amounts = calculateInstallmentAmounts(compra.montoTotalCentavos, compra.mesesAPagar);
+  const manuallyPaidInstallments = new Set(compra.manuallyPaidInstallments ?? []);
   return amounts.map((amountMinor, index) => {
     const dueDate = addMonths(compra.fechaPrimerCargo, index);
+    const paidManually = manuallyPaidInstallments.has(index + 1);
+    const coveredByDate = dueDate < asOfDate;
     const status: InstallmentStatus = dueDate < asOfDate
       ? 'elapsed'
       : dueDate === asOfDate
         ? 'current'
         : 'upcoming';
-    return { number: index + 1, dueDate, amountMinor, status };
+    return { number: index + 1, dueDate, amountMinor, status, paidManually, coveredByDate };
   });
 }
 
@@ -104,11 +110,13 @@ export function calculateFinancialSummary(
 ): CompraFinancialSummary {
   const installments = calculateInstallments(compra, asOfDate);
   const elapsedInstallments = installments.filter((item) => item.status === 'elapsed').length;
-  const remaining = installments.slice(elapsedInstallments);
+  const coveredInstallments = installments.filter((item) => item.coveredByDate || item.paidManually).length;
+  const remaining = installments.filter((item) => !item.coveredByDate && !item.paidManually);
 
   return {
     monthlyAmountMinor: calculateMonthlyAmount(compra),
     elapsedInstallments,
+    coveredInstallments,
     remainingInstallments: remaining.length,
     remainingDebtMinor: remaining.reduce((total, item) => total + item.amountMinor, 0),
     completionDate: installments[installments.length - 1].dueDate,
@@ -124,7 +132,7 @@ export function calculateActiveMonthlyCommitment(
   return compras
     .filter((compra) => compra.estado === 'active')
     .flatMap((compra) => calculateInstallments(compra, asOfDate))
-    .filter((installment) => installment.dueDate.startsWith(month))
+    .filter((installment) => installment.dueDate.startsWith(month) && !installment.coveredByDate && !installment.paidManually)
     .reduce((total, installment) => total + installment.amountMinor, 0);
 }
 
@@ -152,7 +160,7 @@ export function calculateUpcomingCharges(
   return compras
     .filter((compra) => compra.estado === 'active')
     .flatMap((compra) => calculateInstallments(compra, asOfDate)
-      .filter((installment) => installment.dueDate.startsWith(monthStart))
+      .filter((installment) => installment.dueDate.startsWith(monthStart) && !installment.coveredByDate && !installment.paidManually)
       .map((installment) => ({ ...installment, compraId: compra.id, nombreProducto: compra.nombreProducto, totalInstallments: compra.mesesAPagar })))
     .sort((first, second) => first.dueDate.localeCompare(second.dueDate) || first.compraId - second.compraId);
 }
@@ -164,7 +172,8 @@ export function calculateMonthlyProjection(
   const startMonth = startDate.slice(0, 7);
   const activeCharges = compras
     .filter((compra) => compra.estado === 'active')
-    .flatMap((compra) => calculateInstallments(compra, startDate));
+    .flatMap((compra) => calculateInstallments(compra, startDate))
+    .filter((installment) => !installment.coveredByDate && !installment.paidManually);
 
   const chargeMonths = Array.from(new Set(
     activeCharges

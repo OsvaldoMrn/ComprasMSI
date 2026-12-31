@@ -11,11 +11,12 @@ export type CompraMSI = {
   comercioNombre: string | null;
   categoriaNombre: string | null;
   estado: 'active' | 'archived';
+  manuallyPaidInstallments?: number[];
 };
 
 export type NuevaCompraMSI = Omit<
   CompraMSI,
-  'id' | 'tarjetaId' | 'categoriaId' | 'tarjetaNombre' | 'comercioNombre' | 'categoriaNombre' | 'estado'
+  'id' | 'tarjetaId' | 'categoriaId' | 'tarjetaNombre' | 'comercioNombre' | 'categoriaNombre' | 'estado' | 'manuallyPaidInstallments'
 > & {
   tarjetaNombre?: string;
   comercioNombre?: string;

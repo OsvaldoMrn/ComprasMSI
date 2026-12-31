@@ -9,6 +9,7 @@ import {
   listCategoryNames,
   listFinancialAccountNames,
   listMerchantNames,
+  setInstallmentManuallyPaid,
 } from '../../src/database/repositories/comprasRepository';
 
 describe('Compras repository', () => {
@@ -34,6 +35,26 @@ describe('Compras repository', () => {
       expect(run.query).toContain('name = ? COLLATE NOCASE');
       expect(run.query).toContain('archived_at IS NULL');
     }
+  });
+
+  it('stores and clears a manual installment payment', async () => {
+    const writes: Array<{ query: string; values: unknown[] }> = [];
+    const database = {
+      runAsync: async (query: string, ...values: unknown[]) => {
+        writes.push({ query, values });
+      },
+    } as unknown as SQLiteDatabase;
+
+    await setInstallmentManuallyPaid(database, 4, 2, true);
+    await setInstallmentManuallyPaid(database, 4, 2, false);
+
+    expect(writes).toHaveLength(2);
+    expect(writes[0].query).toContain('WHERE installment_plan_id =');
+    expect(writes[0].values[1]).toBe('paid');
+    expect(writes[0].values[3]).toBe(4);
+    expect(writes[0].values[4]).toBe(2);
+    expect(writes[1].values[0]).toBeNull();
+    expect(writes[1].values[1]).toBe('pending');
   });
 
   it('deletes a purchase and its dependent records in foreign-key order', async () => {

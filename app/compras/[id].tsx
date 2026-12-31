@@ -14,7 +14,7 @@ import { formatMoney } from '../../src/lib/money';
 export default function CompraDetalleScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const database = useSQLiteContext();
-  const { remove } = useComprasMSI();
+  const { remove, setInstallmentPaid } = useComprasMSI();
   const [compra, setCompra] = useState<CompraMSI | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -52,23 +52,32 @@ export default function CompraDetalleScreen() {
       <View style={styles.summary}>
         <Metric label="Fecha de compra" value={formatDateLong(currentCompra.fechaCompra)} />
         <Metric label="Mensualidad" value={formatMoney(summary.monthlyAmountMinor)} />
-        <Metric label="Cargos con fecha cumplida" value={`${summary.elapsedInstallments} de ${currentCompra.mesesAPagar}`} />
+        <Metric label="Cargos cubiertos" value={`${summary.coveredInstallments} de ${currentCompra.mesesAPagar}`} />
         <Metric label="Deuda MSI proyectada" value={formatMoney(summary.remainingDebtMinor)} />
         <Metric label="Termina" value={formatDateLong(summary.completionDate)} />
       </View>
       <Text style={styles.sectionTitle}>Calendario de cargos MSI</Text>
-      <Text style={styles.disclaimer}>Las fechas y montos son compromisos proyectados; no representan pagos bancarios confirmados.</Text>
+      <Text style={styles.disclaimer}>Se consideran cubiertos desde el día siguiente a su fecha. El checkbox indica que tú marcaste el pago.</Text>
       <View style={styles.schedule}>
         {summary.installments.map((installment) => (
-          <View key={installment.number} style={styles.installment}>
-            <View>
-                <Text style={styles.installmentTitle}>Cargo {installment.number}</Text>
-                <Text style={styles.installmentDate}>{formatDateReadable(installment.dueDate)}</Text>
+          <View key={installment.number} style={[styles.installment, installment.coveredByDate || installment.paidManually ? styles.installmentCovered : null]}>
+            <View style={styles.installmentCopy}>
+                <Text style={[styles.installmentTitle, installment.coveredByDate || installment.paidManually ? styles.coveredText : null]}>Cargo {installment.number}</Text>
+                <Text style={[styles.installmentDate, installment.coveredByDate || installment.paidManually ? styles.coveredText : null]}>{formatDateReadable(installment.dueDate)}</Text>
             </View>
             <View style={styles.installmentRight}>
-              <Text style={styles.installmentAmount}>{formatMoney(installment.amountMinor)}</Text>
-              <Text style={styles.status}>{statusLabel(installment.status)}</Text>
+              <Text style={[styles.installmentAmount, installment.coveredByDate || installment.paidManually ? styles.coveredText : null]}>{formatMoney(installment.amountMinor)}</Text>
+              <Text style={[styles.status, installment.coveredByDate || installment.paidManually ? styles.coveredText : null]}>{statusLabel(installment)}</Text>
             </View>
+            <Pressable
+              style={[styles.checkbox, installment.paidManually ? styles.checkboxChecked : null]}
+              accessibilityRole="checkbox"
+              accessibilityLabel={`Marcar cargo ${installment.number} como pagado por ti`}
+              accessibilityState={{ checked: installment.paidManually }}
+              onPress={() => void toggleInstallmentPaid(installment.number, !installment.paidManually)}
+            >
+              {installment.paidManually ? <Feather name="check" size={16} color={colors.surface} /> : null}
+            </Pressable>
           </View>
         ))}
       </View>
@@ -92,11 +101,27 @@ export default function CompraDetalleScreen() {
       Alert.alert('No se pudo eliminar', 'Intenta nuevamente.');
     }
   }
+
+  async function toggleInstallmentPaid(installmentNumber: number, paid: boolean) {
+    try {
+      await setInstallmentPaid(currentCompra.id, installmentNumber, paid);
+      setCompra((current) => {
+        if (!current) return current;
+        const manuallyPaidInstallments = new Set(current.manuallyPaidInstallments ?? []);
+        if (paid) manuallyPaidInstallments.add(installmentNumber);
+        else manuallyPaidInstallments.delete(installmentNumber);
+        return { ...current, manuallyPaidInstallments: [...manuallyPaidInstallments] };
+      });
+    } catch {
+      Alert.alert('No se pudo actualizar el cargo', 'Intenta nuevamente.');
+    }
+  }
 }
 
-function statusLabel(status: 'upcoming' | 'current' | 'elapsed'): string {
-  if (status === 'elapsed') return 'Cargo con fecha cumplida';
-  if (status === 'current') return 'Cargo de hoy';
+function statusLabel(installment: { paidManually: boolean; coveredByDate: boolean; status: 'upcoming' | 'current' | 'elapsed' }): string {
+  if (installment.paidManually) return 'Marcado pagado por ti';
+  if (installment.coveredByDate) return 'Cubierto al vencer';
+  if (installment.status === 'current') return 'Cargo de hoy';
   return 'Cargo próximo';
 }
 
@@ -121,12 +146,17 @@ const styles = StyleSheet.create({
   sectionTitle: { color: colors.ink, fontSize: 20, fontWeight: '900', paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   disclaimer: { color: colors.muted, fontSize: 13, lineHeight: 19, paddingHorizontal: spacing.lg, paddingTop: spacing.xs },
   schedule: { gap: spacing.sm, padding: spacing.lg },
-  installment: { alignItems: 'center', backgroundColor: colors.surface, borderColor: colors.line, borderRadius: radius.md, borderWidth: 1, flexDirection: 'row', justifyContent: 'space-between', padding: spacing.md },
+  installment: { alignItems: 'center', backgroundColor: colors.surface, borderColor: colors.line, borderRadius: radius.md, borderWidth: 1, flexDirection: 'row', gap: spacing.sm, justifyContent: 'space-between', padding: spacing.md },
+  installmentCovered: { opacity: 0.68 },
+  installmentCopy: { flex: 1 },
   installmentTitle: { color: colors.ink, fontSize: 15, fontWeight: '900' },
   installmentDate: { color: colors.muted, fontSize: 13, marginTop: 3 },
   installmentRight: { alignItems: 'flex-end', gap: 3 },
   installmentAmount: { color: colors.ink, fontSize: 15, fontWeight: '900' },
   status: { color: colors.primary, fontSize: 12, fontWeight: '800' },
+  coveredText: { textDecorationLine: 'line-through' },
+  checkbox: { alignItems: 'center', borderColor: colors.muted, borderRadius: 4, borderWidth: 2, height: 24, justifyContent: 'center', width: 24 },
+  checkboxChecked: { backgroundColor: colors.success, borderColor: colors.success },
   loader: { flex: 1 },
   notFound: { color: colors.muted, padding: spacing.lg },
   deleteButton: { alignItems: 'center', borderColor: colors.danger, borderRadius: radius.sm, borderWidth: 1, margin: spacing.lg, minHeight: 48, justifyContent: 'center' },
