@@ -1,3 +1,4 @@
+import { addMonthsToISODate } from '../../lib/dates';
 import type { CompraMSI } from './types';
 
 export type InstallmentStatus = 'upcoming' | 'current' | 'elapsed';
@@ -52,13 +53,7 @@ function addDays(dateValue: string, dayOffset: number): string {
 }
 
 function addMonths(dateValue: string, monthOffset: number): string {
-  const source = parseDate(dateValue);
-  const targetMonth = source.getUTCMonth() + monthOffset;
-  const targetYear = source.getUTCFullYear() + Math.floor(targetMonth / 12);
-  const normalizedMonth = ((targetMonth % 12) + 12) % 12;
-  const lastDay = new Date(Date.UTC(targetYear, normalizedMonth + 1, 0)).getUTCDate();
-  const day = Math.min(source.getUTCDate(), lastDay);
-  return formatDate(new Date(Date.UTC(targetYear, normalizedMonth, day)));
+	return addMonthsToISODate(dateValue, monthOffset);
 }
 
 export function calculateInstallmentAmounts(totalMinor: number, count: number): number[] {

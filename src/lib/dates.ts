@@ -5,6 +5,17 @@ export function getLocalDateISO(date = new Date()): string {
 	return `${year}-${month}-${day}`;
 }
 
+export function addMonthsToISODate(dateValue: string, monthOffset: number): string {
+	const date = parseDateISOToLocalDate(dateValue);
+	const targetMonth = date.getMonth() + monthOffset;
+	const targetYear = date.getFullYear() + Math.floor(targetMonth / 12);
+	const normalizedMonth = ((targetMonth % 12) + 12) % 12;
+	const lastDay = new Date(targetYear, normalizedMonth + 1, 0).getDate();
+	const targetDay = Math.min(date.getDate(), lastDay);
+	const target = new Date(targetYear, normalizedMonth, targetDay);
+	return getLocalDateISO(target);
+}
+
 export function parseDateISOToLocalDate(value: string): Date {
 	const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
 	if (!match) throw new RangeError('Expected a date in YYYY-MM-DD format.');

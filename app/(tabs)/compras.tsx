@@ -83,7 +83,39 @@ export default function ComprasScreen() {
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {!isLoading && compras.length === 0 ? <Text style={styles.empty}>Todavía no tienes compras registradas.</Text> : null}
       {!isLoading && compras.length > 0 && visibleCompras.length === 0 ? <Text style={styles.empty}>No hay compras que coincidan con estos filtros.</Text> : null}
-      <FlatList data={visibleCompras} keyExtractor={(item) => item.id.toString()} contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]} renderItem={({ item }) => <View style={styles.card}><Link href={{ pathname: '/compras/[id]', params: { id: item.id.toString() } }} asChild><Pressable><Text style={styles.cardTitle}>{item.nombreProducto}</Text><Text style={styles.cardAmount}>{getPrimaryValue(item, sortOption)}</Text><Text style={styles.cardMeta}>{item.mesesAPagar} meses  ·  {formatMonthLong(item.fechaCompra.slice(0, 7))}</Text><View style={styles.tagRow}>{item.tarjetaNombre ? <Text style={styles.tag}>{item.tarjetaNombre}</Text> : null}{item.categoriaNombre ? <Text style={styles.tag}>{item.categoriaNombre}</Text> : null}<Text style={[styles.tag, item.estado === 'archived' ? styles.tagArchived : isCompraFinished(item) ? styles.tagFinished : styles.tagActive]}>{item.estado === 'archived' ? 'Archivada' : isCompraFinished(item) ? 'Terminada' : 'Activa'}</Text></View></Pressable></Link></View>} />
+      <FlatList
+        data={visibleCompras}
+        keyExtractor={(item) => item.id.toString()}
+        contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
+        renderItem={({ item }) => {
+          const summary = calculateFinancialSummary(item);
+          return (
+            <View style={styles.card}>
+              <Link href={{ pathname: '/compras/[id]', params: { id: item.id.toString() } }} asChild>
+                <Pressable>
+                  <View style={styles.cardHeader}>
+                    <Text style={styles.cardTitle} numberOfLines={1}>{item.nombreProducto}</Text>
+                    <Text style={styles.cardAmount}>{getPrimaryValue(item, sortOption)}</Text>
+                  </View>
+                  <View style={styles.progressRow}>
+                    <Text style={styles.progressText}>{summary.coveredInstallments} de {item.mesesAPagar} pagados</Text>
+                    <Text style={styles.remainingText}>Quedan {formatMoney(summary.remainingDebtMinor)}</Text>
+                  </View>
+                  <View style={styles.progressTrack}>
+                    <View style={[styles.progressFill, { width: `${(summary.coveredInstallments / item.mesesAPagar) * 100}%` }]} />
+                  </View>
+                  <Text style={styles.cardMeta}>{formatMonthLong(item.fechaCompra.slice(0, 7))}</Text>
+                  <View style={styles.tagRow}>
+                    {item.tarjetaNombre ? <Text style={styles.tag}>{item.tarjetaNombre}</Text> : null}
+                    {item.categoriaNombre ? <Text style={styles.tag}>{item.categoriaNombre}</Text> : null}
+                    <Text style={[styles.tag, item.estado === 'archived' ? styles.tagArchived : isCompraFinished(item) ? styles.tagFinished : styles.tagActive]}>{item.estado === 'archived' ? 'Archivada' : isCompraFinished(item) ? 'Terminada' : 'Activa'}</Text>
+                  </View>
+                </Pressable>
+              </Link>
+            </View>
+          );
+        }}
+      />
       <Modal visible={openFilter !== null} transparent animationType="fade" onRequestClose={() => setOpenFilter(null)}>
         <Pressable style={styles.modalBackdrop} onPress={() => setOpenFilter(null)}>
           <Pressable style={[styles.modalSheet, { paddingBottom: insets.bottom + spacing.lg }]} onPress={() => null}>
@@ -154,10 +186,16 @@ const styles = StyleSheet.create({
   modalOptionText: { color: colors.ink, fontSize: 15, fontWeight: '800' },
   modalOptionTextSelected: { color: colors.surface },
   list: { gap: spacing.md, paddingBottom: 24, paddingTop: spacing.md },
-  card: { backgroundColor: colors.surface, borderColor: colors.line, borderRadius: radius.md, borderWidth: 1, gap: 6, padding: spacing.md },
-  cardTitle: { color: colors.ink, fontSize: 19, fontWeight: '900' },
-  cardAmount: { color: colors.primary, fontSize: 17, fontWeight: '900' },
-  cardMeta: { color: colors.muted, fontSize: 13 },
+  card: { backgroundColor: colors.surface, borderColor: colors.line, borderRadius: radius.md, borderWidth: 1, padding: spacing.md },
+  cardHeader: { alignItems: 'center', flexDirection: 'row', gap: spacing.sm, justifyContent: 'space-between' },
+  cardTitle: { color: colors.ink, flex: 1, fontSize: 19, fontWeight: '900' },
+  cardAmount: { color: colors.primary, fontSize: 17, fontWeight: '900', marginLeft: spacing.sm },
+  progressRow: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.sm },
+  progressText: { color: colors.muted, fontSize: 12, fontWeight: '800' },
+  remainingText: { color: colors.ink, fontSize: 13, fontWeight: '900' },
+  progressTrack: { backgroundColor: colors.line, borderRadius: radius.pill, height: 5, marginTop: 7, overflow: 'hidden' },
+  progressFill: { backgroundColor: colors.success, borderRadius: radius.pill, height: 5, maxWidth: '100%' },
+  cardMeta: { color: colors.muted, fontSize: 12, marginTop: 8 },
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 3 },
   tag: { backgroundColor: colors.canvas, borderRadius: radius.pill, color: colors.muted, fontSize: 12, fontWeight: '700', overflow: 'hidden', paddingHorizontal: 9, paddingVertical: 5 },
   tagActive: { backgroundColor: colors.successSoft, color: colors.success },

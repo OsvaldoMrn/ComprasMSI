@@ -17,17 +17,30 @@ export default function CompraDetalleScreen() {
   const { remove, setInstallmentPaid } = useComprasMSI();
   const [compra, setCompra] = useState<CompraMSI | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
+    let isCurrent = true;
     async function load() {
-      const purchase = await getCompraById(database, Number(id));
-      setCompra(purchase);
-      setIsLoading(false);
+      setIsLoading(true);
+      setLoadError(false);
+      try {
+        const purchase = await getCompraById(database, Number(id));
+        if (isCurrent) setCompra(purchase);
+      } catch {
+        if (isCurrent) setLoadError(true);
+      } finally {
+        if (isCurrent) setIsLoading(false);
+      }
     }
     void load();
+    return () => {
+      isCurrent = false;
+    };
   }, [database, id]);
 
   if (isLoading) return <ActivityIndicator style={styles.loader} />;
+  if (loadError) return <Text style={styles.notFound}>No se pudo cargar esta compra.</Text>;
   if (!compra) return <Redirect href="/" />;
   const currentCompra = compra;
   const summary = calculateFinancialSummary(currentCompra);
@@ -67,7 +80,7 @@ export default function CompraDetalleScreen() {
             </View>
             <View style={styles.installmentRight}>
               <Text style={[styles.installmentAmount, installment.coveredByDate || installment.paidManually ? styles.coveredText : null]}>{formatMoney(installment.amountMinor)}</Text>
-              <Text style={[styles.status, installment.coveredByDate || installment.paidManually ? styles.coveredText : null]}>{statusLabel(installment)}</Text>
+              <Text style={[styles.status, installment.coveredByDate || installment.paidManually ? styles.coveredText : styles.pendingStatus, !installment.coveredByDate && !installment.paidManually ? installmentStatusStyle(installment.status) : null]}>{statusLabel(installment)}</Text>
             </View>
             <Pressable
               style={[styles.checkbox, installment.paidManually ? styles.checkboxChecked : null]}
@@ -121,8 +134,15 @@ export default function CompraDetalleScreen() {
 function statusLabel(installment: { paidManually: boolean; coveredByDate: boolean; status: 'upcoming' | 'current' | 'elapsed' }): string {
   if (installment.paidManually) return 'Marcado pagado por ti';
   if (installment.coveredByDate) return 'Cubierto al vencer';
+  if (installment.status === 'elapsed') return 'Cargo vencido';
   if (installment.status === 'current') return 'Cargo de hoy';
   return 'Cargo próximo';
+}
+
+function installmentStatusStyle(status: 'upcoming' | 'current' | 'elapsed') {
+  if (status === 'elapsed') return styles.statusElapsed;
+  if (status === 'current') return styles.statusToday;
+  return styles.statusUpcoming;
 }
 
 function Metric({ label, value }: { label: string; value: string }) {
@@ -153,7 +173,11 @@ const styles = StyleSheet.create({
   installmentDate: { color: colors.muted, fontSize: 13, marginTop: 3 },
   installmentRight: { alignItems: 'flex-end', gap: 3 },
   installmentAmount: { color: colors.ink, fontSize: 15, fontWeight: '900' },
-  status: { color: colors.primary, fontSize: 12, fontWeight: '800' },
+  status: { borderRadius: radius.pill, color: colors.primary, fontSize: 12, fontWeight: '800', overflow: 'hidden', paddingHorizontal: 8, paddingVertical: 4 },
+  pendingStatus: { backgroundColor: colors.line },
+  statusElapsed: { backgroundColor: colors.dangerSoft, color: colors.danger },
+  statusToday: { backgroundColor: colors.primarySoft, color: colors.primary },
+  statusUpcoming: { backgroundColor: colors.line, color: colors.muted },
   coveredText: { textDecorationLine: 'line-through' },
   checkbox: { alignItems: 'center', borderColor: colors.muted, borderRadius: 4, borderWidth: 2, height: 24, justifyContent: 'center', width: 24 },
   checkboxChecked: { backgroundColor: colors.success, borderColor: colors.success },

@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { addMonthsToISODate } from '../../lib/dates';
 import type { CompraMSI, NuevaCompraMSI } from '../../features/compras/types';
 
 type CompraRow = {
@@ -182,9 +183,7 @@ export function archiveMerchantName(database: SQLiteDatabase, name: string): Pro
 }
 
 function addMonths(dateValue: string, monthOffset: number): string {
-  const date = new Date(`${dateValue}T00:00:00Z`);
-  date.setUTCMonth(date.getUTCMonth() + monthOffset);
-  return date.toISOString().slice(0, 10);
+  return addMonthsToISODate(dateValue, monthOffset);
 }
 
 function buildInstallmentAmounts(totalMinor: number, count: number): number[] {

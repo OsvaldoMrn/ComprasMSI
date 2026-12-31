@@ -31,6 +31,7 @@ export default function CargosScreen() {
             <View style={styles.chargeCopy}>
               <Text style={styles.chargeTitle}>{charge.nombreProducto}</Text>
               <Text style={styles.chargeMeta}>Cargo {charge.number}/{charge.totalInstallments}  ·  {formatMonthLong(charge.dueDate.slice(0, 7))}</Text>
+              <Text style={[styles.statusBadge, chargeStatusStyle(charge.dueDate, today)]}>{chargeStatusLabel(charge.dueDate, today)}</Text>
             </View>
             <Text style={styles.chargeAmount}>{formatMoney(charge.amountMinor)}</Text>
           </Pressable>
@@ -59,6 +60,7 @@ export default function CargosScreen() {
                         <Text style={styles.breakdownTitle} numberOfLines={1}>{charge.nombreProducto}</Text>
                         <Text style={styles.breakdownAmount}>{formatMoney(charge.amountMinor)}</Text>
                       </View>
+                      <Text style={[styles.statusBadge, styles.breakdownStatus, chargeStatusStyle(charge.dueDate, today)]}>{chargeStatusLabel(charge.dueDate, today)}</Text>
                       <Text style={styles.breakdownMeta}>Cargo {charge.number} de {charge.totalInstallments}</Text>
                     </Pressable>
                   </Link>
@@ -70,6 +72,19 @@ export default function CargosScreen() {
       </View>
     </ScrollView>
   );
+}
+
+function chargeStatusLabel(dueDate: string, today: string): 'Vencido' | 'Hoy' | 'Próximo' {
+  if (dueDate < today) return 'Vencido';
+  if (dueDate === today) return 'Hoy';
+  return 'Próximo';
+}
+
+function chargeStatusStyle(dueDate: string, today: string) {
+  const status = chargeStatusLabel(dueDate, today);
+  if (status === 'Vencido') return styles.statusElapsed;
+  if (status === 'Hoy') return styles.statusToday;
+  return styles.statusUpcoming;
 }
 
 function formatMonth(month: string): string {
@@ -89,6 +104,11 @@ const styles = StyleSheet.create({
   chargeTitle: { color: colors.ink, fontSize: 16, fontWeight: '900' },
   chargeMeta: { color: colors.muted, fontSize: 13 },
   chargeAmount: { color: colors.primary, fontSize: 16, fontWeight: '900', marginLeft: spacing.sm },
+  statusBadge: { alignSelf: 'flex-start', borderRadius: radius.pill, fontSize: 11, fontWeight: '900', marginTop: 2, overflow: 'hidden', paddingHorizontal: 8, paddingVertical: 4 },
+  statusElapsed: { backgroundColor: colors.dangerSoft, color: colors.danger },
+  statusToday: { backgroundColor: colors.primarySoft, color: colors.primary },
+  statusUpcoming: { backgroundColor: colors.line, color: colors.muted },
+  breakdownStatus: { marginBottom: 2, marginTop: 3 },
   sectionTitle: { color: colors.ink, fontSize: 21, fontWeight: '900', marginTop: spacing.md },
   projectionList: { gap: spacing.sm, marginTop: spacing.xs },
   projectionBlock: { backgroundColor: colors.surface, borderColor: colors.line, borderRadius: radius.md, borderWidth: 1, overflow: 'hidden' },

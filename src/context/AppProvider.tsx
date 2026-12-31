@@ -1,5 +1,6 @@
 import type { PropsWithChildren } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
+import { AppState } from 'react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { createCompra, deleteCompra, listCompras, setInstallmentManuallyPaid, updateCompra } from '../database/repositories/comprasRepository';
@@ -40,6 +41,13 @@ export function AppProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     void refresh();
+  }, [refresh]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') void refresh();
+    });
+    return () => subscription.remove();
   }, [refresh]);
 
   const add = useCallback(async (input: NuevaCompraMSI) => {

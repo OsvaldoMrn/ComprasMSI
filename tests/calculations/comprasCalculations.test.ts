@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { calculateActiveMonthlyCommitment, calculateActiveRemainingDebt, calculateFinancialSummary, calculateInstallments, calculateMonthlyProjection, calculateUpcomingCharges } from '../../src/features/compras/calculations';
+import { addMonthsToISODate } from '../../src/lib/dates';
 import type { CompraMSI } from '../../src/features/compras/types';
 
 const purchase: CompraMSI = {
@@ -53,6 +54,12 @@ describe('Compra MSI calculations', () => {
       '2026-03-28',
       '2026-04-28',
     ]);
+  });
+
+  it('handles 31st-day purchases consistently across short and leap-year months', () => {
+    expect(addMonthsToISODate('2026-01-31', 1)).toBe('2026-02-28');
+    expect(addMonthsToISODate('2026-01-31', 2)).toBe('2026-03-31');
+    expect(addMonthsToISODate('2028-01-31', 1)).toBe('2028-02-29');
   });
 
   it('reports no remaining debt after the final charge has elapsed', () => {
