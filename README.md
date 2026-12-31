@@ -1,24 +1,24 @@
 # ComprasMSI
 
-ComprasMSI es una aplicación Android para registrar compras a meses sin intereses y entender cuánto debes, cuánto corresponde pagar cada mes y cuáles cargos ya están cubiertos.
+ComprasMSI is an Android app for tracking installment purchases and understanding how much you owe, how much is due each month, and which charges have already been covered.
 
-Funciona de forma local y sin cuentas ni servicios en la nube. La información se almacena en SQLite dentro del dispositivo.
+It works locally without accounts or cloud services. Data is stored in SQLite on the device.
 
-## Funciones
+## Features
 
-- Registrar compras con monto total, plazo y fecha del primer cargo.
-- Consultar la deuda restante y los cargos cubiertos por compra.
-- Marcar manualmente cargos pagados y distinguirlos de los cubiertos automáticamente al vencer.
-- Consultar los cargos pendientes del mes y la proyección mensual.
-- Buscar, filtrar y ordenar compras por categoría, tarjeta, estado y importe.
-- Editar o eliminar compras permanentemente.
-- Clasificar compras por tarjeta, comercio y categoría.
+- Register purchases with a total amount, installment count, and first-charge date.
+- View remaining debt and covered charges for each purchase.
+- Mark charges manually as paid and distinguish them from charges automatically covered after their due date.
+- View pending charges for the month and the monthly projection.
+- Search, filter, and sort purchases by category, card, status, and amount.
+- Permanently edit or delete purchases.
+- Organize purchases by card, merchant, and category.
 
-## Interfaz
+## Interface
 
-La aplicación usa Expo Router y está diseñada para Android en modo oscuro, con navegación por pestañas y pantallas de detalle, edición y registro.
+The app uses Expo Router and is designed for Android in dark mode, with tab navigation and detail, edit, and registration screens.
 
-## Tecnologías
+## Technologies
 
 - Expo SDK 58
 - React Native 0.88
@@ -28,33 +28,33 @@ La aplicación usa Expo Router y está diseñada para Android en modo oscuro, co
 - TypeScript
 - Vitest
 
-## Descargar
+## Download
 
-Las versiones publicadas están disponibles en [GitHub Releases](https://github.com/OsvaldoMrn/ComprasMSI/releases).
+Published releases are available on [GitHub Releases](https://github.com/OsvaldoMrn/ComprasMSI/releases).
 
-Instala el APK desde Android permitiendo la instalación de orígenes externos si el sistema lo solicita.
+On Android, install the APK and allow installation from external sources if the system requests it.
 
-## Desarrollo local
+## Local Development
 
-Requisitos:
+Requirements:
 
 - Node.js
 - pnpm
-- Android Studio o un dispositivo físico con conexión compatible
+- Android Studio or a compatible physical device
 
-Instala las dependencias:
+Install dependencies:
 
 ```powershell
 pnpm install
 ```
 
-Inicia Expo:
+Start Expo:
 
 ```powershell
 pnpm expo start
 ```
 
-Ejecuta las pruebas:
+Run tests:
 
 ```powershell
 pnpm test
@@ -62,19 +62,19 @@ pnpm test
 
 ## Builds
 
-El proyecto incluye perfiles EAS para desarrollo, preview y producción.
+The project includes EAS profiles for development, preview, and production.
 
 ```powershell
 pnpm dlx eas-cli@latest build --profile preview --platform android
 pnpm dlx eas-cli@latest build --profile production --platform android
 ```
 
-## Privacidad y datos
+## Privacy and Data
 
-ComprasMSI no usa un backend. Sus compras, categorías, comercios y tarjetas se guardan localmente mediante SQLite.
+ComprasMSI does not use a backend. Purchases, categories, merchants, and cards are stored locally using SQLite.
 
-Eliminar la aplicación o borrar los datos de almacenamiento elimina la información guardada. Actualmente no existe una exportación ni sincronización a la nube.
+Uninstalling the app or clearing its storage deletes the saved information. Export and cloud synchronization are not currently available.
 
-## Licencia
+## License
 
-Este proyecto está disponible bajo la [Licencia MIT](LICENSE).
+This project is available under the [MIT License](LICENSE).
